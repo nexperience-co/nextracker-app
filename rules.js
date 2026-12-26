@@ -55,7 +55,10 @@ export function slotIsFree(minute, duration, breaks) {
 export function freeStarts({ breaks = [], dayStart, dayEnd, duration, step = 15, notBefore = null }) {
   const out = [];
   const floor = notBefore == null ? -Infinity : notBefore;
-  for (let m = dayStart; m + duration <= dayEnd; m += step) {
+  // Slots sit on the quarter hour: the grid opens at the first :00 / :15 / :30 /
+  // :45 inside the window, not at whatever minute the window happened to open.
+  const first = Math.ceil(dayStart / step) * step;
+  for (let m = first; m + duration <= dayEnd; m += step) {
     // A slot that has already started is not bookable: otherwise a shift start
     // left at 00:00 offers times from midnight and books breaks into the past.
     if (m < floor) continue;
@@ -208,6 +211,7 @@ export function breakOverrun(brk, { now = new Date(), shiftEndMinute = 1439,
     ended_minute: null,
     overrun_minutes: 0,
     running: false,
+    not_started: false,
     closed: !!brk.ended_ts,
     after_shift: false,
     closed_by_shift_end: false,
@@ -222,7 +226,9 @@ export function breakOverrun(brk, { now = new Date(), shiftEndMinute = 1439,
     out.after_shift = endedMinute > shiftEndMinute;
     return out;
   }
-  if (nowMinute < brk.start_minute) return out;         // not started yet
+  if (nowMinute < brk.start_minute) return out;         // window has not opened
+  // Booked but never opened: the slot is due and nobody went on it yet.
+  if (!brk.started_ts) { out.not_started = true; return out; }
   out.running = true;
   const until = capAtShiftEnd ? Math.min(nowMinute, shiftEndMinute) : nowMinute;
   out.closed_by_shift_end = capAtShiftEnd && nowMinute > shiftEndMinute;
