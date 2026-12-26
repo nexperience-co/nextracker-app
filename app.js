@@ -739,10 +739,20 @@ async function renderReport() {
   }).join("") : '<p class="muted">No schedule for today.</p>';
 }
 
+// The schedule tab keeps its own day, so a leader can fill tomorrow without
+// losing today's board and report.
+function schedDay() {
+  if (!state.schedDate) state.schedDate = state.date;
+  return state.schedDate;
+}
+
 async function renderSchedule() {
+  const day = schedDay();
+  const pick = el("schedDate");
+  if (pick && pick.value !== day) pick.value = day;
   const [people, shifts] = await Promise.all([
     db.select("accounts", "active=eq.true&select=id,name,role,email&order=name"),
-    db.select("shifts", "date=eq." + state.date + "&select=*"),
+    db.select("shifts", "date=eq." + day + "&select=*"),
   ]);
   state.people = people || [];
   const start = {};
@@ -755,11 +765,12 @@ async function renderSchedule() {
 }
 
 async function saveSchedule() {
+  const day = schedDay();
   const rows = [...document.querySelectorAll(".sched-time")]
     .filter((input) => input.value)
     .map((input) => {
       const [h, m] = input.value.split(":").map(Number);
-      return { date: state.date, account_id: input.dataset.account, start_minute: h * 60 + m };
+      return { date: day, account_id: input.dataset.account, start_minute: h * 60 + m };
     });
   if (!rows.length) { banner("Pick at least one start time.", true); return; }
   try {
@@ -767,7 +778,7 @@ async function saveSchedule() {
       method: "POST", body: rows,
       prefer: "resolution=merge-duplicates,return=minimal",
     });
-    banner("Schedule saved for " + state.date);
+    banner("Schedule saved for " + day);
     await refresh();
   } catch (err) { banner(err.message, true); }
 }
@@ -884,6 +895,7 @@ async function importSchedule() {
   const box = el("importBox");
   const out = el("importResult");
   const people = state.people || [];
+  const day = schedDay();
   if (!people.length) { out.textContent = "The team list has not loaded yet."; return; }
   const rows = [];
   const missed = [];
@@ -897,7 +909,7 @@ async function importSchedule() {
     if (seen.has(person.id)) return;
     seen.add(person.id);
     if (parsed.off) return;
-    rows.push({ date: state.date, account_id: person.id, start_minute: parsed.start });
+    rows.push({ date: day, account_id: person.id, start_minute: parsed.start });
   });
   if (!rows.length) {
     out.textContent = "Nothing to import: no line had a name and a time.";
@@ -914,11 +926,11 @@ async function importSchedule() {
     });
     if (!missed.length) {
       const keep = rows.map((r) => r.account_id).join(",");
-      await request("/rest/v1/shifts?date=eq." + state.date + "&account_id=not.in.(" + keep + ")", {
+      await request("/rest/v1/shifts?date=eq." + day + "&account_id=not.in.(" + keep + ")", {
         method: "DELETE",
       });
     }
-    let msg = "Imported " + rows.length + " shifts for " + state.date;
+    let msg = "Imported " + rows.length + " shifts for " + day;
     if (missed.length) {
       msg += " · not matched, so nobody was set to off: " + missed.join(", ");
     } else if (gone) {
@@ -1084,6 +1096,12 @@ el("gateRead").addEventListener("click", async () => {
 });
 el("btnSaveSchedule").addEventListener("click", saveSchedule);
 el("btnImport").addEventListener("click", importSchedule);
+el("schedDate").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  state.schedDate = e.target.value;
+  el("importResult").textContent = "";
+  renderSchedule();
+});
 el("btnSaveTeam").addEventListener("click", saveTeam);
 el("btnPostAnn").addEventListener("click", postAnnouncement);
 el("annImage").addEventListener("change", () => {
