@@ -1,0 +1,14 @@
+{
+  "name": "Nextracker",
+  "short_name": "Nextracker",
+  "description": "Pharmacy break board and announcements. Talks to Supabase directly, no server.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3A22BD",
+  "theme_color": "#3A22BD",
+  "icons": [
+    { "src": "icon128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" }
+  ]
+}

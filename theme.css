@@ -1,0 +1,36 @@
+/* Nextracker v3.0.4 palette — luminous electric indigo/violet edition.
+   Derived from the NEXPERIENCE logo (#14009D, #4936CE, #786FFE) and the
+   luminous break-ring popup design. */
+:root {
+  --nx-primary: #14009D;
+  --nx-secondary: #4936CE;
+  --nx-accent: #786FFE;
+  --nx-glow-top: #7468FF;
+  --nx-glow-mid: #5341E8;
+  --nx-glow-deep: #3A22BD;
+  --nx-surface: rgba(255, 255, 255, 0.13);
+  --nx-surface-strong: rgba(255, 255, 255, 0.2);
+  --nx-surface-hover: rgba(255, 255, 255, 0.24);
+  --nx-border: rgba(255, 255, 255, 0.2);
+  --nx-border-subtle: rgba(255, 255, 255, 0.14);
+  --nx-text: #ffffff;
+  --nx-text-soft: rgba(255, 255, 255, 0.8);
+  --nx-text-muted: rgba(255, 255, 255, 0.66);
+  --nx-btn-ink: #3822BD;
+  --nx-ink: #171338;
+  --nx-muted: #5f5a86;
+  --nx-line: #ded9f5;
+  --nx-bg: #f4f2ff;
+  --nx-card: #ffffff;
+  --nx-primary-soft: #e9e5ff;
+  --nx-mint: #5CF2C4;
+  --nx-warn: #FFE0A3;
+  --nx-warn-ink: #7A3E00;
+  --nx-bad: #FFCCD6;
+  --nx-bad-solid: #C81E3A;
+  --nx-bad-soft: rgba(255, 118, 145, 0.2);
+  --nx-radius-popup: 20px;
+  --nx-radius-card: 14px;
+  --nx-radius-btn: 10px;
+  --nx-shadow-glow: 0 0 18px rgba(255, 255, 255, 0.55);
+}

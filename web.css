@@ -1,0 +1,205 @@
+/* Nextracker web app layout layer.
+   popup.css is the extension's popup stylesheet, reused unchanged: it sizes the
+   page to a fixed 400px browser-action popup. Everything here only overrides
+   that framing so the same markup works as a full page on a phone and as a
+   centred card on a desktop screen. No colour, spacing or component rule from
+   popup.css is redefined. */
+
+html, body {
+  width: auto;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 12% 4%, rgba(120, 111, 254, 0.32), transparent 55%),
+    radial-gradient(circle at 92% 96%, rgba(20, 0, 157, 0.55), transparent 58%),
+    #22126E;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The app column: full height on a phone, a centred card on a desktop. */
+.shell {
+  width: 100%;
+  max-width: 460px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+/* Views scroll inside the column, like the popup did, so the footer bar stays
+   reachable with a thumb. */
+.scroll-view {
+  max-height: none;
+  min-height: 0;
+  flex: 1 1 auto;
+  overscroll-behavior: contain;
+}
+
+.view {
+  min-height: 0;
+}
+
+.main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The ring takes the height the page has, so a phone screen is not a popup
+   with a hole under it. */
+.ring-stage {
+  width: min(300px, 72vw, 38vh);
+  height: min(300px, 72vw, 38vh);
+  max-width: 320px;
+  max-height: 320px;
+  margin: 0 auto;
+  flex: none;
+}
+
+/* Ring and the two summary cards read as one centred block, with the footer
+   bar where a thumb expects it. */
+#viewHome {
+  justify-content: center;
+  gap: 14px;
+}
+
+.summary-grid {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.ring-clock {
+  font-size: clamp(30px, 9.5vw, 42px);
+}
+
+.ring-center {
+  padding: 10%;
+}
+
+.bottom-nav {
+  flex: none;
+  padding-bottom: calc(13px + env(safe-area-inset-bottom));
+}
+
+/* Phone: the tabs are a horizontal strip that scrolls, so eight of them never
+   get squeezed to unreadable slivers. */
+@media (max-width: 560px) {
+  .tab-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-bar::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: 0 0 auto;
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+  .board-row {
+    flex-wrap: wrap;
+  }
+  #teamRows .board-row {
+    row-gap: 6px;
+  }
+  #teamRows .board-name {
+    flex: 1 0 100%;
+  }
+  .sched-time { width: 120px; }
+  /* 16px stops iOS Safari zooming the page when a field takes focus. */
+  input[type="text"],
+  input[type="password"],
+  input[type="time"],
+  input[type="file"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .ring-cta,
+  button.primary,
+  .nav-item,
+  .text-btn {
+    min-height: 40px;
+  }
+  .text-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* Very short screens (a phone in landscape): the ring gives up height first. */
+@media (max-height: 560px) and (max-width: 900px) {
+  .ring-stage {
+    width: min(190px, 40vh);
+    height: min(190px, 40vh);
+  }
+  .ring-clock { font-size: clamp(24px, 7vw, 32px); }
+}
+
+/* Desktop: centred card with the popup's proportions, floating on the page. */
+@media (min-width: 700px) and (min-height: 620px) {
+  body {
+    align-items: center;
+    padding: 24px 0;
+  }
+  .shell {
+    height: min(880px, calc(100vh - 48px));
+    min-height: 0;
+    border-radius: 22px;
+    box-shadow: 0 34px 90px rgba(8, 2, 40, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* In-page notification toast (stands in for chrome.notifications). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  z-index: 120;
+  padding: 11px 34px 11px 13px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, #6E63FA 0%, #4833D4 60%, #3A22BD 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 18px 40px rgba(8, 2, 40, 0.5);
+}
+
+.toast-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.toast-body {
+  font-size: 12px;
+  color: var(--nx-text-soft);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.toast-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--nx-text-soft);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast-close:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
