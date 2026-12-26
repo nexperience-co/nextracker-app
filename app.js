@@ -642,6 +642,29 @@ function renderBreaks() {
 }
 
 // ------------------------------------------------------------- announcements
+// Tap any announcement to read it again, full size.
+function openAnnouncement(a) {
+  const ov = el("overlay");
+  if (!ov) return;
+  el("ovTitle").textContent = a.title || "";
+  el("ovBody").textContent = a.body || "";
+  el("ovMeta").textContent = (a.mandatory ? "Mandatory" : "Info") + " · " +
+    new Date(a.created_ts).toLocaleString();
+  const img = el("ovImage");
+  img.hidden = true;
+  img.removeAttribute("src");
+  if (a.image_path) {
+    signedImageUrl(a.image_path).then((url) => {
+      if (url) { img.src = url; img.hidden = false; }
+    });
+  }
+  const btn = el("ovRead");
+  btn.textContent = "Close";
+  btn.onclick = () => { ov.hidden = true; };
+  ov.onclick = (e) => { if (e.target === ov) ov.hidden = true; };
+  ov.hidden = false;
+}
+
 function renderAnnouncements() {
   const gate = gateAnnouncement();
   const card = el("gateCard");
@@ -672,12 +695,12 @@ function renderAnnouncements() {
     li.innerHTML = '<div class="atitle">' + esc(a.title) + "</div>" +
       '<div class="ameta">' + (a.mandatory ? "Mandatory" : "Info") + " · " +
       new Date(a.created_ts).toLocaleString() + (readIds.has(a.id) ? " · read" : " · unread") + "</div>";
-    if (!readIds.has(a.id)) {
-      const body = document.createElement("div");
-      body.className = "abody";
-      body.textContent = a.body || "";
-      li.appendChild(body);
-    }
+    // The text stays after it is read: an announcement has to be re-readable,
+    // otherwise the message disappears the moment someone taps it.
+    const body = document.createElement("div");
+    body.className = "abody";
+    body.textContent = a.body || "";
+    li.appendChild(body);
     if (a.image_path) {
       const img = document.createElement("img");
       img.className = "aimg";
@@ -685,6 +708,8 @@ function renderAnnouncements() {
       signedImageUrl(a.image_path).then((url) => { if (url) img.src = url; });
       li.appendChild(img);
     }
+    li.classList.add("aopen");
+    li.addEventListener("click", () => openAnnouncement(a));
     list.appendChild(li);
   });
 }
