@@ -9,7 +9,7 @@ import {
 import {
   DEFAULTS, addDays, allowance, bookedInEarlyWindow, bookingState, breakOverrun, dayReport,
   freeStarts, label, minuteOfDay, nearestFree, pad, shiftEnd, todayISO, validateCombination,
-} from "./rules.js?v=12";
+} from "./rules.js";
 import { requestNotifyPermission, startTick, stopTick } from "./tick.js";
 
 const el = (id) => document.getElementById(id);
@@ -118,6 +118,17 @@ function showAuthView(which) {
   el("btnSignOut").hidden = true;
 }
 
+// started_ts arrived with the Start-break button. Until that column exists in
+// the database the app behaves exactly as before, so nothing depends on it.
+async function probeStarted() {
+  try {
+    await db.select("breaks", "select=id,started_ts&limit=1");
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 async function refresh() {
   const me = await myAccount();
   if (!me) throw new Error("Sign in again");
@@ -156,6 +167,7 @@ async function refresh() {
     db.select("breaks", "date=eq." + yesterday + "&account_id=eq." + me.id + "&select=*"),
   ]);
 
+  state.hasStarted = await probeStarted();
   state.shift = (shifts && shifts[0]) || null;
   state.myBreaks = breaks || [];
   state.busy = busy || [];
@@ -286,8 +298,12 @@ function renderHero() {
   nodesBox.innerHTML = nodesHtml;
 
   // Find active or next break
+  const startedOf = (b) => (state.hasStarted ? !!b.started_ts : true);
   const active = state.myBreaks.find((b) => b.status === "waiting" && !b.ended_ts &&
-    nowSecs >= b.start_minute * 60);
+    startedOf(b) && nowSecs >= b.start_minute * 60);
+  // Due but not opened: the person has not started it, so it can still move.
+  const due = state.myBreaks.find((b) => b.status === "waiting" && !b.ended_ts &&
+    !startedOf(b) && nowSecs >= b.start_minute * 60);
   const upcoming = state.myBreaks.find((b) => b.status === "waiting" && !b.ended_ts &&
     nowSecs < b.start_minute * 60);
 
@@ -295,6 +311,9 @@ function renderHero() {
   if (gate) {
     el("upcomingTitle").textContent = "Read required";
     el("upcomingSub").textContent = gate.title;
+  } else if (due) {
+    el("upcomingTitle").textContent = label(due.start_minute) + " (" + due.duration_minutes + "m)";
+    el("upcomingSub").textContent = "Ready to start";
   } else if (active) {
     el("upcomingTitle").textContent = label(active.start_minute) + " (" + active.duration_minutes + "m)";
     el("upcomingSub").textContent = "Planned end " + label(active.start_minute + active.duration_minutes);
@@ -322,6 +341,17 @@ function renderHero() {
     primary.textContent = "Read Alert";
     primary.onclick = () => setTab("alerts");
     setRing(1, "overrun");
+    return;
+  }
+
+  if (due) {
+    renderStatusChip("On time", "warn");
+    el("ringLabel").textContent = "Break ready";
+    el("ringClock").textContent = label(due.start_minute);
+    el("ringSub").textContent = "Tap start, or it moves to the next free slot";
+    primary.textContent = "Start break";
+    primary.onclick = () => startBreak(due);
+    setRing(0.3, "on-break");
     return;
   }
 
@@ -439,6 +469,16 @@ function stopTimer() {
 }
 
 // ------------------------------------------------------------------- actions
+async function startBreak(brk) {
+  try {
+    await db.update("breaks", "id=eq." + brk.id,
+      { started_ts: new Date().toISOString() });
+    playChime();
+    banner("Break started");
+    await refresh();
+  } catch (err) { banner(err.message, true); }
+}
+
 async function endBreak(brk) {
   try {
     await db.update("breaks", "id=eq." + brk.id,
@@ -626,7 +666,8 @@ function renderBreaks() {
     const info = document.createElement("div");
     const over = breakOverrun(brk, { shiftEndMinute: bounds ? bounds.end : 1439 });
     let tail = esc(brk.status);
-    if (over.running && over.overrun_minutes > 0) tail = "over by " + over.overrun_minutes + " min";
+    if (over.not_started && state.hasStarted) tail = "not started";
+    else if (over.running && over.overrun_minutes > 0) tail = "over by " + over.overrun_minutes + " min";
     else if (over.running) tail = "on break";
     else if (brk.ended_ts && over.overrun_minutes > 0) tail = "ended " + label(over.ended_minute) + " · +" + over.overrun_minutes + "m";
     else if (brk.ended_ts) tail = "ended " + label(over.ended_minute) + " · on time";
@@ -790,6 +831,36 @@ async function renderStaff() {
     : '<li class="muted">Nobody absent.</li>';
 }
 
+// One row per person, one column per break, so the file opens straight in Excel.
+function exportReport() {
+  const rows = state.reportRows || [];
+  if (!rows.length) { banner("Nothing to export for this day.", true); return; }
+  const cell = (v) => {
+    const text = String(v == null ? "" : v);
+    return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const head = ["Name", "Shift start", "Break 1", "Break 2", "Break 3",
+    "Breaks", "Planned minutes", "Overrun minutes"];
+  const body = rows.map((row) => {
+    const slots = row.breaks.map((b) => b.start_label + "-" + b.planned_end_label +
+      (b.overrun_minutes ? " (+" + b.overrun_minutes + "m)" : ""));
+    return [row.name, row.shift_label, slots[0] || "", slots[1] || "", slots[2] || "",
+      row.breaks.length, row.planned_minutes, row.overrun_minutes];
+  });
+  const csv = [head, ...body].map((line) => line.map(cell).join(",")).join("\r\n");
+  // The BOM is what makes Excel read the Arabic names correctly.
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "nextracker-report-" + state.date + ".csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  banner("Report exported for " + state.date);
+}
+
 async function renderReport() {
   el("reportDate").textContent = state.date;
   const [shifts, breaks, people] = await Promise.all([
@@ -799,6 +870,7 @@ async function renderReport() {
   ]);
   const rows = dayReport({ schedule: shifts || [], breaks: breaks || [],
     people: people || [], settings: state.settings });
+  state.reportRows = rows;
   el("reportRows").innerHTML = rows.length ? rows.map((row) => {
     const detail = row.breaks.length
       ? row.breaks.map((b) => b.start_label + "–" + b.planned_end_label +
@@ -1169,6 +1241,7 @@ el("gateRead").addEventListener("click", async () => {
 });
 el("btnSaveSchedule").addEventListener("click", saveSchedule);
 el("btnImport").addEventListener("click", importSchedule);
+el("btnExport").addEventListener("click", exportReport);
 el("schedDate").addEventListener("change", (e) => {
   if (!e.target.value) return;
   state.schedDate = e.target.value;
