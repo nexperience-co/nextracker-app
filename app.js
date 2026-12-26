@@ -711,8 +711,13 @@ async function renderStaff() {
           .join(", ") : '<span class="muted">none booked</span>') + "</div></div>";
     }).join("")
     : '<p class="muted">No schedule for today yet.</p>';
-  el("absentList").innerHTML = (absences || []).length
-    ? absences.map((a) => "<li>" + esc(names[a.account_id] || "?") + " · started " +
+  // An absence only means something while that person is still on the schedule:
+  // when the day's shifts are cleared or re-imported, the old absence rows must
+  // not keep the board red.
+  const onToday = new Set((shifts || []).map((row) => row.account_id));
+  const absentNow = (absences || []).filter((a) => onToday.has(a.account_id));
+  el("absentList").innerHTML = absentNow.length
+    ? absentNow.map((a) => "<li>" + esc(names[a.account_id] || "?") + " · started " +
       label(a.shift_start_minute) + " · no breaks</li>").join("")
     : '<li class="muted">Nobody absent.</li>';
 }
