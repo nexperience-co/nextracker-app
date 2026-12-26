@@ -43,6 +43,7 @@ body {
   max-height: none;
   min-height: 0;
   flex: 1 1 auto;
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
@@ -53,6 +54,16 @@ body {
 .main {
   min-height: 0;
   overflow: hidden;
+}
+
+/* Fixed-height chrome: the header, the identity strip, the tab bar and the
+   footer never shrink, so a long view cannot squeeze the tabs to a sliver and
+   strand the user on one tab. */
+.top,
+.identity-strip,
+.tab-bar,
+.bottom-nav {
+  flex: 0 0 auto;
 }
 
 /* The ring takes the height the page has, so a phone screen is not a popup
@@ -203,8 +214,6 @@ body {
 }
 
 .toast-close:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
-.top, .identity-strip, .tab-bar, .bottom-nav { flex: 0 0 auto; }
-.scroll-view { overflow-y: auto; }
 
 /* Schedule import box */
 .import-box {
@@ -219,3 +228,14 @@ body {
   resize: vertical;
 }
 .import-box::placeholder { color: rgba(255, 255, 255, 0.45); }
+
+/* Day picker on the schedule tab */
+.date-pick {
+  color-scheme: dark;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid var(--nx-border-subtle);
+  border-radius: 10px;
+  color: #fff;
+  padding: 6px 10px;
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
