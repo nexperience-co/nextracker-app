@@ -236,7 +236,8 @@ function shiftBounds() {
 // day is open to them and booking never waits on a shift start.
 function bookBounds() {
   const shift = shiftBounds();
-  if (shift) return shift;
+  // No breaks in the first hour or the last hour of a shift.
+  if (shift) return { start: shift.start + 60, end: shift.end - 60 };
   if (!isLeader()) return null;
   const now = minuteOfDay();
   return { start: now, end: 1439, open: true };
