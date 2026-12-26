@@ -222,10 +222,24 @@ function applyTabView() {
 }
 
 // ---------------------------------------------------------------------- hero
+function isLeader() {
+  return !!(state.me && state.me.role === "leader");
+}
+
 function shiftBounds() {
   if (!state.shift) return null;
   const start = state.shift.start_minute;
   return { start, end: shiftEnd(start, state.settings) };
+}
+
+// Where a break may be booked. A leader has no fixed shift, so the rest of the
+// day is open to them and booking never waits on a shift start.
+function bookBounds() {
+  const shift = shiftBounds();
+  if (shift) return shift;
+  if (!isLeader()) return null;
+  const now = minuteOfDay();
+  return { start: now, end: 1439, open: true };
 }
 
 function gateAnnouncement() {
@@ -310,13 +324,14 @@ function renderHero() {
     return;
   }
 
-  if (!bounds) {
+  if (!bounds && !active) {
     renderStatusChip("Standby", "warn");
+    const lead = isLeader();
     el("ringLabel").textContent = "Today's shift";
     el("ringClock").textContent = "--:--";
-    el("ringSub").textContent = "Not on today's schedule";
-    primary.textContent = state.me && state.me.role === "leader" ? "Set Schedule" : "Open Alerts";
-    primary.onclick = () => setTab(state.me && state.me.role === "leader" ? "schedule" : "alerts");
+    el("ringSub").textContent = lead ? "No shift today · breaks stay open" : "Not on today's schedule";
+    primary.textContent = lead ? "Book a break" : "Open Alerts";
+    primary.onclick = () => setTab(lead ? "book" : "alerts");
     setRing(0.18, "");
     return;
   }
@@ -434,7 +449,7 @@ async function endBreak(brk) {
 }
 
 async function postponeBreak(brk) {
-  const bounds = shiftBounds();
+  const bounds = bookBounds();
   if (!bounds) return;
   const to = nearestFree({
     breaks: state.busy.filter((b) => !(b.start_minute === brk.start_minute &&
@@ -462,7 +477,7 @@ async function cancelBreak(brk) {
 
 // -------------------------------------------------------------------- picker
 function renderPicker() {
-  const bounds = shiftBounds();
+  const bounds = bookBounds();
   const note = el("bookGateNote");
   const rowsBox = el("bookRows");
   const actionRow = el("bookRow");
@@ -482,9 +497,11 @@ function renderPicker() {
     note.textContent = "You are not on today's schedule yet.";
     return;
   }
-  const open = bookingState({
-    shiftStart: bounds.start, settings: state.settings, restricted: state.restricted,
-  });
+  const open = bounds.open
+    ? { open: true, reason: null, opens_label: "" }
+    : bookingState({
+      shiftStart: bounds.start, settings: state.settings, restricted: state.restricted,
+    });
   if (!open.open) {
     note.hidden = false;
     note.textContent = open.reason || ("Booking opens at " + open.opens_label + ".");
