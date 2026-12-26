@@ -11,6 +11,23 @@
 <link rel="icon" type="image/png" sizes="192x192" href="nx-icon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="nx-icon-180.png" />
 <link rel="manifest" href="manifest.webmanifest" />
+<script>
+// Phones keep the page for ten minutes, so a change can look like it never
+// landed. Ask for the current build number and reload onto it when it differs.
+(function () {
+  var here = "10";
+  fetch("build.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || String(d.build) === here) return;
+      var u = new URL(location.href);
+      if (u.searchParams.get("b") === String(d.build)) return;
+      u.searchParams.set("b", d.build);
+      location.replace(u.toString());
+    })
+    .catch(function () {});
+})();
+</script>
 <link rel="stylesheet" href="theme.css?v=10" />
 <link rel="stylesheet" href="popup.css?v=10" />
 <link rel="stylesheet" href="web.css?v=10" />
