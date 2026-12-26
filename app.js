@@ -840,13 +840,28 @@ async function importSchedule() {
     out.textContent = "Nothing to import: no line had a name and a time.";
     return;
   }
+  // The list is the whole day: anyone not named in it is off. That delete only
+  // runs when every line matched, because one misspelled name would otherwise
+  // silently take someone off the schedule.
+  const gone = missed.length ? 0 : people.filter((p) => !seen.has(p.id)).length;
   try {
     await request("/rest/v1/shifts?on_conflict=date,account_id", {
       method: "POST", body: rows,
       prefer: "resolution=merge-duplicates,return=minimal",
     });
-    out.textContent = "Imported " + rows.length + " shifts for " + state.date +
-      (missed.length ? " · not matched: " + missed.join(", ") : "");
+    if (!missed.length) {
+      const keep = rows.map((r) => r.account_id).join(",");
+      await request("/rest/v1/shifts?date=eq." + state.date + "&account_id=not.in.(" + keep + ")", {
+        method: "DELETE",
+      });
+    }
+    let msg = "Imported " + rows.length + " shifts for " + state.date;
+    if (missed.length) {
+      msg += " · not matched, so nobody was set to off: " + missed.join(", ");
+    } else if (gone) {
+      msg += " · " + gone + " set to off";
+    }
+    out.textContent = msg;
     box.value = "";
     await refresh();
   } catch (err) {
