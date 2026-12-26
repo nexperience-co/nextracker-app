@@ -15,7 +15,7 @@
 // Phones keep the page for ten minutes, so a change can look like it never
 // landed. Ask for the current build number and reload onto it when it differs.
 (function () {
-  var here = "10";
+  var here = "11";
   fetch("build.json?t=" + Date.now(), { cache: "no-store" })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -28,9 +28,9 @@
     .catch(function () {});
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=10" />
-<link rel="stylesheet" href="popup.css?v=10" />
-<link rel="stylesheet" href="web.css?v=10" />
+<link rel="stylesheet" href="theme.css?v=11" />
+<link rel="stylesheet" href="popup.css?v=11" />
+<link rel="stylesheet" href="web.css?v=11" />
 <title>Nextracker</title>
 </head>
 <body>
@@ -340,6 +340,6 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>
