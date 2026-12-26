@@ -744,10 +744,10 @@ async function renderReport() {
   }).join("") : '<p class="muted">No schedule for today.</p>';
 }
 
-// The schedule tab keeps its own day, so a leader can fill tomorrow without
-// losing today's board and report.
+// The schedule tab is for planning, so it opens on tomorrow. It keeps its own
+// day, so filling tomorrow never touches today's board and report.
 function schedDay() {
-  if (!state.schedDate) state.schedDate = state.date;
+  if (!state.schedDate) state.schedDate = addDays(state.date, 1);
   return state.schedDate;
 }
 
