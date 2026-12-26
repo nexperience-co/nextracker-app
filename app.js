@@ -853,19 +853,27 @@ function exportReport() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "nextracker-report-" + state.date + ".csv";
+  a.download = "nextracker-report-" + reportDay() + ".csv";
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  banner("Report exported for " + state.date);
+  banner("Report exported for " + reportDay());
+}
+
+// The report keeps its own day, so a finished day can still be read and exported.
+function reportDay() {
+  if (!state.reportDate) state.reportDate = state.date;
+  return state.reportDate;
 }
 
 async function renderReport() {
-  el("reportDate").textContent = state.date;
+  const day = reportDay();
+  const pick = el("reportDay");
+  if (pick && pick.value !== day) pick.value = day;
   const [shifts, breaks, people] = await Promise.all([
-    db.select("shifts", "date=eq." + state.date + "&select=*"),
-    db.select("breaks", "date=eq." + state.date + "&select=*"),
+    db.select("shifts", "date=eq." + day + "&select=*"),
+    db.select("breaks", "date=eq." + day + "&select=*"),
     db.select("accounts", "select=id,name"),
   ]);
   const rows = dayReport({ schedule: shifts || [], breaks: breaks || [],
@@ -1242,6 +1250,11 @@ el("gateRead").addEventListener("click", async () => {
 el("btnSaveSchedule").addEventListener("click", saveSchedule);
 el("btnImport").addEventListener("click", importSchedule);
 el("btnExport").addEventListener("click", exportReport);
+el("reportDay").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  state.reportDate = e.target.value;
+  renderReport();
+});
 el("schedDate").addEventListener("change", (e) => {
   if (!e.target.value) return;
   state.schedDate = e.target.value;
