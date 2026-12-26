@@ -239,3 +239,13 @@ body {
   padding: 6px 10px;
   font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+/* Announcements open full size on tap */
+#annsList li.aopen { cursor: pointer; }
+.overlay-card .aimg {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  background: rgba(0, 0, 0, 0.2);
+}
