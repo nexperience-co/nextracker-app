@@ -15,7 +15,7 @@
 // Phones keep the page for ten minutes, so a change can look like it never
 // landed. Ask for the current build number and reload onto it when it differs.
 (function () {
-  var here = "13";
+  var here = "14";
   fetch("build.json?t=" + Date.now(), { cache: "no-store" })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -28,9 +28,9 @@
     .catch(function () {});
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=13" />
-<link rel="stylesheet" href="popup.css?v=13" />
-<link rel="stylesheet" href="web.css?v=13" />
+<link rel="stylesheet" href="theme.css?v=14" />
+<link rel="stylesheet" href="popup.css?v=14" />
+<link rel="stylesheet" href="web.css?v=14" />
 <title>Nextracker</title>
 </head>
 <body>
@@ -251,6 +251,7 @@
         <div class="card-head">
           <span class="card-title">Today's report</span>
           <span id="reportDate" class="card-meta"></span>
+          <button id="btnExport" type="button" style="margin-left:auto;padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.10);color:#fff;font-size:12px;font-weight:700;">Export</button>
         </div>
         <div id="reportRows" class="board-rows"></div>
       </div>
@@ -340,6 +341,6 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>
