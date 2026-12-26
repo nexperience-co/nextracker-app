@@ -773,49 +773,111 @@ async function saveSchedule() {
 }
 
 // ---------------------------------------------------------- schedule import
-// One line per person: a name or an email, and a start time anywhere in the
-// line. "AHMED GABR 09:00", "09:00 AHMED GABR", "5:00 pm IMAN JAMAL" and a
-// pasted spreadsheet row "AHMED GABR\t09:00" all work.
-function parseShiftLine(line) {
-  const text = String(line || "").replace(/[\u00a0]/g, " ").trim();
-  if (!text) return null;
-  let m = text.match(/(\d{1,2})[:.h](\d{2})\s*(am|pm)?/i);
-  let hour;
-  let minute = 0;
-  let suffix = "";
-  if (m) {
-    hour = Number(m[1]);
-    minute = Number(m[2]);
-    suffix = (m[3] || "").toLowerCase();
-  } else {
-    m = text.match(/(\d{1,2})\s*(am|pm)\b/i);
-    if (!m) return null;
-    hour = Number(m[1]);
-    suffix = (m[2] || "").toLowerCase();
-  }
-  if (suffix === "pm" && hour < 12) hour += 12;
-  if (suffix === "am" && hour === 12) hour = 0;
+// Paste a day however it comes: one person per line, the start time anywhere in
+// the line, a name or an email. Handles "AHMED GABR 09:00", "09:00 AHMED GABR",
+// "5:00 pm IMAN JAMAL", "9ص احمد", a pasted spreadsheet row "AHMED GABR\t09:00",
+// numbered lists, bullets, time ranges ("09:00-17:00"), "0900", a bare "9", and
+// an explicit "AHMED GABR off".
+
+const AR_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
+
+function toLatinDigits(s) {
+  return String(s || "").replace(AR_DIGITS, (d) => {
+    const c = d.charCodeAt(0);
+    return String(c - (c >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
+}
+
+function buildTime(text, m, hour, minute, mark) {
+  const suffix = String(mark || "").toLowerCase().replace(/\./g, "").trim();
+  const isPm = /^(pm|م|مساء|مساءً|ظهرا|ظهراً)$/.test(suffix);
+  const isAm = /^(am|ص|صباحا|صباحاً|صباح)$/.test(suffix);
+  if (isPm && hour < 12) hour += 12;
+  if (isAm && hour === 12) hour = 0;
   if (!(hour >= 0 && hour <= 23) || !(minute >= 0 && minute <= 59)) return null;
-  const name = (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length))
-    .replace(/[,;\t|]+/g, " ").replace(/\s+/g, " ").trim();
+  const rest = text.slice(0, m.index) + " " + text.slice(m.index + m[0].length);
+  return { start: hour * 60 + minute, rest };
+}
+
+// Pull a start time out of one line. Returns {start, rest} or null.
+function readTime(text) {
+  let m;
+
+  // 9:00 · 9.00 · 09:00:00 · 9h00 · 09:00-17:00
+  m = text.match(/(\d{1,2})\s*[:.h\u066B\u066C]\s*(\d{2})(?:\s*[:.]\s*\d{2})?\s*([ap]\.?m\.?|ص|م|صباحا|صباحاً|مساء|مساءً|صباح|ظهرا|ظهراً)?/i);
+  if (m) return buildTime(text, m, Number(m[1]), Number(m[2]), m[3]);
+
+  // 5 pm · 9ص
+  m = text.match(/(\d{1,2})\s*(am|pm|a\.?m\.?|p\.?m\.?|ص|م|صباحا|صباحاً|مساء|مساءً|صباح|ظهرا|ظهراً)/i);
+  if (m) return buildTime(text, m, Number(m[1]), 0, m[2]);
+
+  // 0900 · 1700
+  m = text.match(/(?:^|[^\d])([01]\d|2[0-3])([0-5]\d)(?![\d])/);
+  if (m) return buildTime(text, m, Number(m[1]), Number(m[2]), "");
+
+  // a bare 9
+  m = text.match(/(?:^|[^\d])(\d{1,2})(?![\d:])/);
+  if (m && Number(m[1]) <= 23) return buildTime(text, m, Number(m[1]), 0, "");
+
+  return null;
+}
+
+const OFF_WORDS = /^(off|offduty|dayoff|rest|leave|vacation|اجازة|أجازة|أجازه|اجازه|راحة|اوف|أوف)$/i;
+
+function cleanName(s) {
+  return String(s || "")
+    .replace(/^[\s\-–—•*·>]+/, "")
+    .replace(/^\d{1,2}\s*[).\-–—]\s+/, "")
+    .replace(/[,;|\t]+/g, " ")
+    .replace(/[\-–—:]+\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseShiftLine(line) {
+  const raw = toLatinDigits(line).replace(/[\u00a0]/g, " ").trim();
+  if (!raw) return null;
+  const text = raw.replace(/^[\-–—•*·>\s]+/, "").replace(/^\d{1,2}\s*[).\-–—]\s+/, "");
+
+  // a name marked off for the day: "ADEL ABDELAZIZ off", "off - adel@..."
+  const tokens = text.split(/[\s,;|\t]+/).filter(Boolean);
+  const offAt = tokens.findIndex((t) => OFF_WORDS.test(t.replace(/[^\p{L}]/gu, "")));
+  if (offAt >= 0) {
+    const name = cleanName(tokens.filter((_, i) => i !== offAt).join(" "));
+    if (name) return { name, off: true };
+  }
+
+  const hit = readTime(text);
+  if (!hit) return null;
+  const name = cleanName(hit.rest);
   if (!name) return null;
-  return { name, start: hour * 60 + minute };
+  return { name, start: hit.start };
 }
 
 function matchPerson(name, people) {
-  const want = name.toLowerCase().replace(/\s+/g, " ").trim();
+  const norm = (s) => String(s || "").toLowerCase()
+    .replace(/[^\p{L}\p{N}@. ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const want = norm(name);
   if (!want) return null;
-  const byName = people.find((p) => (p.name || "").toLowerCase().replace(/\s+/g, " ").trim() === want);
-  if (byName) return byName;
-  const byEmail = people.find((p) => p.email && p.email.toLowerCase() === want);
-  if (byEmail) return byEmail;
-  const byPrefix = people.find((p) => p.email && p.email.toLowerCase().split("@")[0] === want);
-  if (byPrefix) return byPrefix;
-  const partial = people.filter((p) => {
-    const n = (p.name || "").toLowerCase();
-    return n.includes(want) || want.includes(n);
-  });
-  return partial.length === 1 ? partial[0] : null;
+  const pool = people.map((p) => ({ p, n: norm(p.name), e: String(p.email || "").toLowerCase() }));
+  const exact = pool.find((x) => x.n === want);
+  if (exact) return exact.p;
+  const email = pool.find((x) => x.e && x.e === want);
+  if (email) return email.p;
+  const local = pool.find((x) => x.e && x.e.split("@")[0] === want);
+  if (local) return local.p;
+  // every word they typed appears in one name, or the name is contained in what
+  // they typed. Ambiguous hits stay unmatched rather than guessing.
+  const words = want.split(" ").filter(Boolean);
+  const scored = pool.map((x) => {
+    const nw = x.n.split(" ").filter(Boolean);
+    const hits = words.filter((w) => nw.includes(w) || x.n.includes(w)).length;
+    const ok = words.every((w) => x.n.includes(w)) || nw.every((w) => want.includes(w));
+    return { x, hits, ok };
+  }).filter((r) => r.ok).sort((a, b) => b.hits - a.hits);
+  if (scored.length === 1) return scored[0].x.p;
+  if (scored.length > 1 && scored[0].hits > scored[1].hits) return scored[0].x.p;
+  return null;
 }
 
 async function importSchedule() {
@@ -834,6 +896,7 @@ async function importSchedule() {
     if (!person) { missed.push(parsed.name); return; }
     if (seen.has(person.id)) return;
     seen.add(person.id);
+    if (parsed.off) return;
     rows.push({ date: state.date, account_id: person.id, start_minute: parsed.start });
   });
   if (!rows.length) {
