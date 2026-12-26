@@ -659,6 +659,17 @@ function renderBreaks() {
 }
 
 // ------------------------------------------------------------- announcements
+async function deleteAnnouncement(a) {
+  if (!window.confirm('Delete "' + (a.title || "this announcement") + '"?')) return;
+  try {
+    await db.remove("announcements", "id=eq." + a.id);
+    state.announcements = state.announcements.filter((x) => x.id !== a.id);
+    el("overlay").hidden = true;
+    banner("Announcement deleted");
+    await refresh();
+  } catch (err) { banner(err.message, true); }
+}
+
 // Tap any announcement to read it again, full size.
 function openAnnouncement(a) {
   const ov = el("overlay");
@@ -727,6 +738,20 @@ function renderAnnouncements() {
     }
     li.classList.add("aopen");
     li.addEventListener("click", () => openAnnouncement(a));
+    // Any leader can take an announcement down, not only whoever wrote it.
+    if (isLeader()) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "ann-del";
+      del.textContent = "\u00d7";
+      del.title = "Delete announcement";
+      del.setAttribute("aria-label", "Delete announcement");
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteAnnouncement(a);
+      });
+      li.appendChild(del);
+    }
     list.appendChild(li);
   });
 }
