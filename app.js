@@ -9,7 +9,7 @@ import {
 import {
   DEFAULTS, addDays, allowance, bookedInEarlyWindow, bookingState, breakOverrun, dayReport,
   freeStarts, label, minuteOfDay, nearestFree, pad, shiftEnd, todayISO, validateCombination,
-} from "./rules.js";
+} from "./rules.js?v=12";
 import { requestNotifyPermission, startTick, stopTick } from "./tick.js";
 
 const el = (id) => document.getElementById(id);
