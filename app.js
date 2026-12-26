@@ -741,9 +741,10 @@ async function renderReport() {
 
 async function renderSchedule() {
   const [people, shifts] = await Promise.all([
-    db.select("accounts", "active=eq.true&select=id,name,role&order=name"),
+    db.select("accounts", "active=eq.true&select=id,name,role,email&order=name"),
     db.select("shifts", "date=eq." + state.date + "&select=*"),
   ]);
+  state.people = people || [];
   const start = {};
   (shifts || []).forEach((row) => { start[row.account_id] = row.start_minute; });
   el("scheduleRows").innerHTML = (people || []).map((p) => {
@@ -769,6 +770,88 @@ async function saveSchedule() {
     banner("Schedule saved for " + state.date);
     await refresh();
   } catch (err) { banner(err.message, true); }
+}
+
+// ---------------------------------------------------------- schedule import
+// One line per person: a name or an email, and a start time anywhere in the
+// line. "AHMED GABR 09:00", "09:00 AHMED GABR", "5:00 pm IMAN JAMAL" and a
+// pasted spreadsheet row "AHMED GABR\t09:00" all work.
+function parseShiftLine(line) {
+  const text = String(line || "").replace(/[\u00a0]/g, " ").trim();
+  if (!text) return null;
+  let m = text.match(/(\d{1,2})[:.h](\d{2})\s*(am|pm)?/i);
+  let hour;
+  let minute = 0;
+  let suffix = "";
+  if (m) {
+    hour = Number(m[1]);
+    minute = Number(m[2]);
+    suffix = (m[3] || "").toLowerCase();
+  } else {
+    m = text.match(/(\d{1,2})\s*(am|pm)\b/i);
+    if (!m) return null;
+    hour = Number(m[1]);
+    suffix = (m[2] || "").toLowerCase();
+  }
+  if (suffix === "pm" && hour < 12) hour += 12;
+  if (suffix === "am" && hour === 12) hour = 0;
+  if (!(hour >= 0 && hour <= 23) || !(minute >= 0 && minute <= 59)) return null;
+  const name = (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length))
+    .replace(/[,;\t|]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+  return { name, start: hour * 60 + minute };
+}
+
+function matchPerson(name, people) {
+  const want = name.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!want) return null;
+  const byName = people.find((p) => (p.name || "").toLowerCase().replace(/\s+/g, " ").trim() === want);
+  if (byName) return byName;
+  const byEmail = people.find((p) => p.email && p.email.toLowerCase() === want);
+  if (byEmail) return byEmail;
+  const byPrefix = people.find((p) => p.email && p.email.toLowerCase().split("@")[0] === want);
+  if (byPrefix) return byPrefix;
+  const partial = people.filter((p) => {
+    const n = (p.name || "").toLowerCase();
+    return n.includes(want) || want.includes(n);
+  });
+  return partial.length === 1 ? partial[0] : null;
+}
+
+async function importSchedule() {
+  const box = el("importBox");
+  const out = el("importResult");
+  const people = state.people || [];
+  if (!people.length) { out.textContent = "The team list has not loaded yet."; return; }
+  const rows = [];
+  const missed = [];
+  const seen = new Set();
+  String(box.value || "").split(/\r?\n/).forEach((line) => {
+    if (!line.trim()) return;
+    const parsed = parseShiftLine(line);
+    if (!parsed) { missed.push(line.trim()); return; }
+    const person = matchPerson(parsed.name, people);
+    if (!person) { missed.push(parsed.name); return; }
+    if (seen.has(person.id)) return;
+    seen.add(person.id);
+    rows.push({ date: state.date, account_id: person.id, start_minute: parsed.start });
+  });
+  if (!rows.length) {
+    out.textContent = "Nothing to import: no line had a name and a time.";
+    return;
+  }
+  try {
+    await request("/rest/v1/shifts?on_conflict=date,account_id", {
+      method: "POST", body: rows,
+      prefer: "resolution=merge-duplicates,return=minimal",
+    });
+    out.textContent = "Imported " + rows.length + " shifts for " + state.date +
+      (missed.length ? " · not matched: " + missed.join(", ") : "");
+    box.value = "";
+    await refresh();
+  } catch (err) {
+    out.textContent = err.message || String(err);
+  }
 }
 
 // -------------------------------------------------------- announcement image
@@ -922,6 +1005,7 @@ el("gateRead").addEventListener("click", async () => {
   } catch (err) { banner(err.message, true); }
 });
 el("btnSaveSchedule").addEventListener("click", saveSchedule);
+el("btnImport").addEventListener("click", importSchedule);
 el("btnSaveTeam").addEventListener("click", saveTeam);
 el("btnPostAnn").addEventListener("click", postAnnouncement);
 el("annImage").addEventListener("change", () => {
