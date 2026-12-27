@@ -15,7 +15,7 @@
 // Phones keep the page for ten minutes, so a change can look like it never
 // landed. Ask for the current build number and reload onto it when it differs.
 (function () {
-  var here = "15";
+  var here = "16";
   fetch("build.json?t=" + Date.now(), { cache: "no-store" })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -28,9 +28,9 @@
     .catch(function () {});
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=15" />
-<link rel="stylesheet" href="popup.css?v=15" />
-<link rel="stylesheet" href="web.css?v=15" />
+<link rel="stylesheet" href="theme.css?v=16" />
+<link rel="stylesheet" href="popup.css?v=16" />
+<link rel="stylesheet" href="web.css?v=16" />
 <title>Nextracker</title>
 </head>
 <body>
@@ -275,6 +275,18 @@
         <button id="btnImport" class="primary wide" type="button" style="margin-top:10px;">Import Schedule</button>
         <div class="muted" style="margin-top:8px;font-size:12px;">The list is the whole day: anyone not in it is set to off.</div>
         <div id="importResult" class="muted" style="margin-top:8px;"></div>
+
+        <div class="card-head" style="margin-top:18px;">
+          <span class="card-title">Blocked hours</span>
+          <span class="card-meta">no breaks in these hours</span>
+        </div>
+        <div id="blockList" class="muted" style="font-size:12px;"></div>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+          <input id="blockFrom" class="date-pick" type="time" value="14:00" />
+          <span class="muted">to</span>
+          <input id="blockTo" class="date-pick" type="time" value="16:00" />
+          <button id="btnAddBlock" class="primary" type="button">Add</button>
+        </div>
       </div>
     </section>
 
@@ -341,6 +353,6 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>
