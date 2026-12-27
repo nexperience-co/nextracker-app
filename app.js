@@ -5,12 +5,13 @@
 import {
   db, getConfig, getSession, myAccount, request, saveConfig, settings as loadSettings,
   signIn, signOut,
-} from "./sb.js";
+} from "./sb.js?v=16";
 import {
-  DEFAULTS, addDays, allowance, bookedInEarlyWindow, bookingState, breakOverrun, dayReport,
-  freeStarts, label, minuteOfDay, nearestFree, pad, shiftEnd, todayISO, validateCombination,
-} from "./rules.js";
-import { requestNotifyPermission, startTick, stopTick } from "./tick.js";
+  DEFAULTS, addDays, allowance, blockedOf, bookedInEarlyWindow, bookingState, breakOverrun,
+  dayReport, freeStarts, label, minuteOfDay, nearestFree, pad, shiftEnd, todayISO,
+  validateCombination,
+} from "./rules.js?v=16";
+import { requestNotifyPermission, startTick, stopTick } from "./tick.js?v=16";
 
 const el = (id) => document.getElementById(id);
 const RING_CIRC = 2 * Math.PI * 110;
@@ -497,6 +498,7 @@ async function postponeBreak(brk) {
       b.duration_minutes === brk.duration_minutes)),
     from: minuteOfDay(), duration: brk.duration_minutes,
     dayStart: bounds.start, dayEnd: bounds.end,
+    blocked: blockedOf(state.settings),
   });
   if (to == null) { banner("No free slot left today.", true); return; }
   try {
@@ -569,6 +571,7 @@ function renderPicker() {
     const starts = freeStarts({
       breaks: state.busy, dayStart: bounds.start, dayEnd: bounds.end,
       duration: row.duration_minutes || 15, notBefore: minuteOfDay(),
+      blocked: blockedOf(state.settings),
     });
     if (!starts.length) {
       startSel.disabled = true;
@@ -799,6 +802,43 @@ function renderAnnouncements() {
 }
 
 // --------------------------------------------------------------- staff views
+// A leader or wizard taps a break on the board to move it to another free slot.
+function openMovePicker(btn, breakId) {
+  const brk = (state.boardBreaks || []).find((b) => Number(b.id) === breakId);
+  if (!brk) return;
+  const others = (state.boardBreaks || [])
+    .filter((b) => Number(b.id) !== breakId && b.status !== "cancelled");
+  const shift = (state.boardShifts || []).find((s) => s.account_id === brk.account_id);
+  const dayStart = shift ? shift.start_minute + 60 : 0;
+  const dayEnd = shift ? Math.min(1439, shiftEnd(shift.start_minute, state.settings) - 60) : 1439;
+  const slots = freeStarts({
+    breaks: others, dayStart, dayEnd, duration: brk.duration_minutes,
+    blocked: blockedOf(state.settings),
+  });
+  if (!slots.length) { banner("No free slot left that day.", true); return; }
+  if (!slots.includes(brk.start_minute)) slots.unshift(brk.start_minute);
+  const sel = document.createElement("select");
+  slots.forEach((m) => {
+    const o = document.createElement("option");
+    o.value = String(m);
+    o.textContent = label(m);
+    sel.appendChild(o);
+  });
+  sel.value = String(brk.start_minute);
+  sel.onchange = async () => {
+    const to = Number(sel.value);
+    if (to === brk.start_minute) return;
+    try {
+      await db.update("breaks", "id=eq." + brk.id, {
+        start_minute: to, moved_by: state.me.id, moved_ts: new Date().toISOString(),
+      });
+      banner("Moved to " + label(to));
+      await refresh();
+    } catch (err) { banner(err.message, true); }
+  };
+  btn.replaceWith(sel);
+}
+
 async function renderStaff() {
   const [shifts, breaks, people, absences] = await Promise.all([
     db.select("shifts", "date=eq." + state.date + "&select=*"),
@@ -809,15 +849,19 @@ async function renderStaff() {
   const names = {};
   (people || []).forEach((p) => { names[p.id] = p.name; });
   el("boardDate").textContent = state.date;
+  state.boardShifts = shifts || [];
+  state.boardBreaks = breaks || [];
   const byAgent = {};
   (breaks || []).forEach((b) => { (byAgent[b.account_id] = byAgent[b.account_id] || []).push(b); });
   el("boardRows").innerHTML = (shifts || []).length
     ? shifts.map((row) => {
       const list = (byAgent[row.account_id] || []).filter((b) => b.status !== "cancelled");
+      const chips = list.length
+        ? list.map((b) => '<button type="button" class="board-chip" data-break="' + b.id + '">' +
+            label(b.start_minute) + " (" + b.duration_minutes + ")</button>").join(" ")
+        : '<span class="muted">none booked</span>';
       return '<div class="board-row"><div class="board-name">' + esc(names[row.account_id] || "?") +
-        '<span class="board-sub">' + label(row.start_minute) + "</span></div><div>" +
-        (list.length ? list.map((b) => label(b.start_minute) + " (" + b.duration_minutes + ")")
-          .join(", ") : '<span class="muted">none booked</span>') + "</div></div>";
+        '<span class="board-sub">' + label(row.start_minute) + "</span></div><div>" + chips + "</div></div>";
     }).join("")
     : '<p class="muted">No schedule for today yet.</p>';
   // An absence only means something while that person is still on the schedule:
@@ -903,6 +947,7 @@ async function renderSchedule() {
   const day = schedDay();
   const pick = el("schedDate");
   if (pick && pick.value !== day) pick.value = day;
+  renderBlocked();
   const [people, shifts] = await Promise.all([
     db.select("accounts", "active=eq.true&select=id,name,role,email&order=name"),
     db.select("shifts", "date=eq." + day + "&select=*"),
@@ -934,6 +979,55 @@ async function saveSchedule() {
     banner("Schedule saved for " + day);
     await refresh();
   } catch (err) { banner(err.message, true); }
+}
+
+// ---------------------------------------------------------- blocked hours
+function renderBlocked() {
+  const box = el("blockList");
+  if (!box) return;
+  const ranges = blockedOf(state.settings);
+  box.innerHTML = ranges.length
+    ? ranges.map((r, i) => '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;">' +
+      '<span>' + label(r.from) + " \u2013 " + label(r.to) + "</span>" +
+      '<button type="button" class="block-del" data-i="' + i + '" style="border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;border-radius:8px;padding:2px 10px;font-size:12px;cursor:pointer;">\u00d7</button>' +
+      "</div>").join("")
+    : "No blocked hours. Breaks can be booked all day.";
+  box.querySelectorAll(".block-del").forEach((btn) => {
+    btn.onclick = () => removeBlock(Number(btn.dataset.i));
+  });
+}
+
+async function saveBlocks(ranges) {
+  await request("/rest/v1/settings?on_conflict=key", {
+    method: "POST", body: { key: "blocked_ranges", value: ranges },
+    prefer: "resolution=merge-duplicates,return=minimal",
+  });
+  state.settings = await loadSettings();
+  renderBlocked();
+}
+
+async function addBlock() {
+  const from = el("blockFrom").value;
+  const to = el("blockTo").value;
+  if (!from || !to) { banner("Pick both times.", true); return; }
+  const [fh, fm] = from.split(":").map(Number);
+  const [th, tm] = to.split(":").map(Number);
+  const a = fh * 60 + fm;
+  const b = th * 60 + tm;
+  if (b <= a) { banner("The end time has to be after the start.", true); return; }
+  const ranges = blockedOf(state.settings).map((r) => [r.from, r.to]);
+  ranges.push([a, b]);
+  ranges.sort((x, y) => x[0] - y[0]);
+  try {
+    await saveBlocks(ranges);
+    banner("Blocked " + label(a) + " to " + label(b));
+  } catch (err) { banner(err.message, true); }
+}
+
+async function removeBlock(index) {
+  const ranges = blockedOf(state.settings).map((r) => [r.from, r.to]);
+  ranges.splice(index, 1);
+  try { await saveBlocks(ranges); } catch (err) { banner(err.message, true); }
 }
 
 // ---------------------------------------------------------- schedule import
@@ -1249,6 +1343,12 @@ el("gateRead").addEventListener("click", async () => {
 });
 el("btnSaveSchedule").addEventListener("click", saveSchedule);
 el("btnImport").addEventListener("click", importSchedule);
+el("btnAddBlock").addEventListener("click", addBlock);
+el("boardRows").addEventListener("click", (e) => {
+  const btn = e.target.closest(".board-chip");
+  if (!btn) return;
+  openMovePicker(btn, Number(btn.dataset.break));
+});
 el("btnExport").addEventListener("click", exportReport);
 el("reportDay").addEventListener("change", (e) => {
   if (!e.target.value) return;
