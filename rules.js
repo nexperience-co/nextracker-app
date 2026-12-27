@@ -52,7 +52,20 @@ export function slotIsFree(minute, duration, breaks) {
     overlaps(minute, duration, b.start_minute, b.duration_minutes));
 }
 
-export function freeStarts({ breaks = [], dayStart, dayEnd, duration, step = 15, notBefore = null }) {
+// Hours the leader has closed to breaks: [[fromMinute, toMinute], ...]
+export function blockedOf(settings = DEFAULTS) {
+  const raw = settings && settings.blocked_ranges;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((r) => (Array.isArray(r) ? { from: Number(r[0]), to: Number(r[1]) } : null))
+    .filter((r) => r && Number.isFinite(r.from) && Number.isFinite(r.to) && r.from < r.to);
+}
+
+export function inBlocked(minute, duration, blocked = []) {
+  return blocked.some((b) => minute < b.to && minute + duration > b.from);
+}
+
+export function freeStarts({ breaks = [], dayStart, dayEnd, duration, step = 15, notBefore = null, blocked = [] }) {
   const out = [];
   const floor = notBefore == null ? -Infinity : notBefore;
   // Slots sit on the quarter hour: the grid opens at the first :00 / :15 / :30 /
@@ -62,13 +75,14 @@ export function freeStarts({ breaks = [], dayStart, dayEnd, duration, step = 15,
     // A slot that has already started is not bookable: otherwise a shift start
     // left at 00:00 offers times from midnight and books breaks into the past.
     if (m < floor) continue;
+    if (inBlocked(m, duration, blocked)) continue;
     if (slotIsFree(m, duration, breaks)) out.push(m);
   }
   return out;
 }
 
-export function nearestFree({ breaks = [], from, duration, dayStart, dayEnd, step = 15, notBefore = null }) {
-  const starts = freeStarts({ breaks, dayStart, dayEnd, duration, step, notBefore });
+export function nearestFree({ breaks = [], from, duration, dayStart, dayEnd, step = 15, notBefore = null, blocked = [] }) {
+  const starts = freeStarts({ breaks, dayStart, dayEnd, duration, step, notBefore, blocked });
   if (!starts.length) return null;
   const atOrAfter = starts.filter((m) => m >= from);
   if (atOrAfter.length) return atOrAfter[0];
