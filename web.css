@@ -280,3 +280,17 @@ body {
 }
 #annsList li:last-child { margin-bottom: 0; }
 #annsList li .atitle { font-size: 14px; }
+
+/* A break on the board, tappable by a leader or wizard to move it */
+.board-chip {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  border-radius: 9px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  margin: 0 2px 2px 0;
+}
+.board-chip:hover { background: rgba(255, 255, 255, 0.20); }
